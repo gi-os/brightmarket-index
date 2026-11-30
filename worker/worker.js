@@ -44,7 +44,7 @@ const SESSION_TTL_SECONDS = 10 * 60; // the signed session is only good for 10 m
 // go green until the running worker answers with the string that is in the source -- which is
 // the check that would have caught the ADB, Name and Summary fields shipping to a bundle that
 // was never redeployed.
-const VERSION = "11-org-admin-repos";
+const VERSION = "12-org-repo-fallback";
 
 export default {
   async fetch(request, env) {
@@ -144,12 +144,27 @@ async function handleExchange(request, env, cors) {
   const me = await meRes.json();
   if (!me.login) return json({ error: "could not read github identity" }, 400, cors);
 
-  const repos = [];
+  const reposByName = new Map();
+  const addRepo = (r) => {
+    if (r.archived || r.private || typeof r.full_name !== "string") return;
+    const key = r.full_name.toLowerCase();
+    if (reposByName.has(key)) return;
+    reposByName.set(key, {
+      full_name: r.full_name,
+      name: r.name,
+      description: r.description,
+      updated_at: r.pushed_at || r.updated_at,
+    });
+  };
+
+  // Keep the public owner lookup: /user/repos returned an empty list in
+  // production with read:user. Personal repos must not depend on org discovery.
+  const login = encodeURIComponent(me.login);
   let reposError = null;
   for (let page = 1; page <= 5; page++) {
     const res = await fetch(
-      `https://api.github.com/user/repos` +
-        `?visibility=public&affiliation=owner,collaborator,organization_member&per_page=100&sort=updated&page=${page}`,
+      `https://api.github.com/users/${login}/repos` +
+        `?type=owner&per_page=100&sort=updated&page=${page}`,
       { headers: ghHeaders }
     );
     if (!res.ok) {
@@ -160,19 +175,25 @@ async function handleExchange(request, env, cors) {
     }
     const batch = await res.json();
     if (!Array.isArray(batch) || batch.length === 0) break;
-    for (const r of batch) {
-      // Archived repos can't ship updates, so the validator would reject them
-      // anyway -- filter here so they never appear as a choice.
-      if (r.archived || r.private || r.permissions?.admin !== true) continue;
-      repos.push({
-        full_name: r.full_name,
-        name: r.name,
-        description: r.description,
-        updated_at: r.pushed_at || r.updated_at,
-      });
-    }
+    for (const r of batch) addRepo(r);
     if (batch.length < 100) break;
   }
+
+  const [affiliated, orgs] = await Promise.all([
+    listOptionalGitHubPages("/user/repos?visibility=public&affiliation=organization_member,collaborator&sort=updated", ghHeaders),
+    listOptionalGitHubPages(`/users/${login}/orgs`, ghHeaders),
+  ]);
+  for (const r of affiliated) {
+    if (r.permissions?.admin === true) addRepo(r);
+  }
+  for (const org of orgs) {
+    if (typeof org.login !== "string") continue;
+    const batch = await listOptionalGitHubPages(`/orgs/${encodeURIComponent(org.login)}/repos?type=public&sort=updated`, ghHeaders);
+    for (const r of batch) {
+      if (r.permissions?.admin === true) addRepo(r);
+    }
+  }
+  const repos = [...reposByName.values()];
 
   // The user token's job ends here. It is never written to a response, a log,
   // or a store of any kind -- it goes out of scope when this function returns.
@@ -183,6 +204,26 @@ async function handleExchange(request, env, cors) {
     200,
     cors
   );
+}
+
+async function listOptionalGitHubPages(path, headers) {
+  const url = new URL(path, "https://api.github.com");
+  const items = [];
+  url.searchParams.set("per_page", "100");
+  for (let page = 1; page <= 5; page++) {
+    url.searchParams.set("page", String(page));
+    try {
+      const res = await fetch(url, { headers });
+      if (!res.ok) break;
+      const batch = await res.json();
+      if (!Array.isArray(batch)) break;
+      items.push(...batch.filter(item => item && typeof item === "object"));
+      if (batch.length < 100) break;
+    } catch {
+      break;
+    }
+  }
+  return items;
 }
 
 // ---------------------------------------------------------------------------
