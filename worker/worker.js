@@ -9,7 +9,7 @@
 // Two completely separate credentials are in play, and they must never merge:
 //
 //   1. The SUBMITTER's GitHub token (minted per-login, scope=read:user only).
-//      Can read who they are and list THEIR OWN public repos. Cannot write
+//      Can read who they are and list public repos they administer. Cannot write
 //      anything, anywhere, ever. Discarded the instant /exchange finishes --
 //      never returned to the browser, never logged, never stored.
 //
@@ -44,7 +44,7 @@ const SESSION_TTL_SECONDS = 10 * 60; // the signed session is only good for 10 m
 // go green until the running worker answers with the string that is in the source -- which is
 // the check that would have caught the ADB, Name and Summary fields shipping to a bundle that
 // was never redeployed.
-const VERSION = "10-search";
+const VERSION = "11-org-admin-repos";
 
 export default {
   async fetch(request, env) {
@@ -112,7 +112,7 @@ function json(body, status, cors) {
 
 // ---------------------------------------------------------------------------
 // Step 1: exchange GitHub's one-time `code` for a user access token, look up
-// who they are and which public repos they own, then hand the browser back a
+// who they are and which public repos they administer, then hand the browser back a
 // signed, stateless session -- never the token itself.
 // ---------------------------------------------------------------------------
 async function handleExchange(request, env, cors) {
@@ -144,21 +144,12 @@ async function handleExchange(request, env, cors) {
   const me = await meRes.json();
   if (!me.login) return json({ error: "could not read github identity" }, 400, cors);
 
-  // Deliberately the PUBLIC /users/{login}/repos endpoint, not /user/repos.
-  // /user/repos requires the `repo` scope; with only `read:user` it returns an
-  // empty list, which reads to the user as "you have no repos". This endpoint
-  // needs no scope beyond identifying them, so the permission ask stays at
-  // read:user -- and since it is keyed on THEIR login it can only ever return
-  // repos they own, which is the ownership guarantee we actually want.
-  //
-  // type=owner excludes forks-of-others and org repos they merely collaborate
-  // on. Paginated because 100 is a real ceiling for an active account.
   const repos = [];
   let reposError = null;
   for (let page = 1; page <= 5; page++) {
     const res = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(me.login)}/repos` +
-        `?type=owner&per_page=100&sort=updated&page=${page}`,
+      `https://api.github.com/user/repos` +
+        `?visibility=public&affiliation=owner,collaborator,organization_member&per_page=100&sort=updated&page=${page}`,
       { headers: ghHeaders }
     );
     if (!res.ok) {
@@ -172,7 +163,7 @@ async function handleExchange(request, env, cors) {
     for (const r of batch) {
       // Archived repos can't ship updates, so the validator would reject them
       // anyway -- filter here so they never appear as a choice.
-      if (r.archived || r.private) continue;
+      if (r.archived || r.private || r.permissions?.admin !== true) continue;
       repos.push({
         full_name: r.full_name,
         name: r.name,
@@ -196,7 +187,7 @@ async function handleExchange(request, env, cors) {
 
 // ---------------------------------------------------------------------------
 // Step 2: the actual submission. Trusts nothing the browser says about
-// ownership -- re-checks the requested repo against the SIGNED list from
+// permissions -- re-checks the requested repo against the SIGNED list from
 // step 1 (so a request forged in devtools can't submit someone else's repo),
 // then files the issue with SUBMIT_PAT, a credential the browser never sees.
 // ---------------------------------------------------------------------------
@@ -216,7 +207,7 @@ async function handleSubmit(request, env, cors) {
   if (!claims.repos.includes(repo)) {
     // Either a forged request, or the repo list is stale (they made it public
     // after logging in). Either way: no. They can just sign in again.
-    return json({ error: "that repo isn't in your verified, owned repo list" }, 403, cors);
+    return json({ error: "that repo isn't in your verified repository admin list" }, 403, cors);
   }
 
   // One line each, newlines stripped. The validator reads these as `**Label:** value`
@@ -240,7 +231,7 @@ async function handleSubmit(request, env, cors) {
     // Checked properly on the validator side, against the applicationId read out of the
     // APK. Carried verbatim here so the issue shows exactly what was asked for.
     ...(oneLine(adb, 600) ? [`**ADB:** ${oneLine(adb, 600)}`] : []),
-    `**Submitted by:** @${claims.login} (verified via GitHub OAuth, ownership confirmed server-side)`,
+    `**Submitted by:** @${claims.login} (repository admin access verified via GitHub OAuth)`,
   ].join("\n");
 
   const issueRes = await fetch(`https://api.github.com/repos/${env.SUBMIT_REPO}/issues`, {
@@ -268,7 +259,7 @@ async function handleSubmit(request, env, cors) {
 
 // ---------------------------------------------------------------------------
 // Step 3: "Your apps". Returns the verified repo list carried in the session
-// -- the same ownership-guaranteed list /submit trusts -- and lets the portal
+// -- the same verified admin list /submit trusts -- and lets the portal
 // join it against the published catalogue client-side. No extra PAT scope is
 // needed: this endpoint never reads the index repo, it only re-asserts what
 // OAuth already proved.
@@ -309,7 +300,7 @@ async function handleManageAction(action, request, env, cors) {
   }
 
   if (!claims.repos.some((r) => r.toLowerCase() === repo.toLowerCase())) {
-    return json({ error: "that repo isn't in your verified, owned repo list" }, 403, cors);
+    return json({ error: "that repo isn't in your verified repository admin list" }, 403, cors);
   }
 
   const oneLine = (v, max) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, max);
@@ -324,7 +315,7 @@ async function handleManageAction(action, request, env, cors) {
     // Category is already a validated pick from a bounded set, so truncating
     // it here could only corrupt it (e.g. "Hardware / integrations" cut to 20).
     ...(category ? [`**Category:** ${category.trim()}`] : []),
-    `**Submitted by:** @${claims.login} (verified via GitHub OAuth, ownership confirmed server-side)`,
+    `**Submitted by:** @${claims.login} (repository admin access verified via GitHub OAuth)`,
   ].join("\n");
 
   const issueRes = await fetch(`https://api.github.com/repos/${env.SUBMIT_REPO}/issues`, {

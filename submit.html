@@ -282,7 +282,7 @@
 
   <div class="content">
     <h1 id="page-title">Submit an app</h1>
-    <p class="sub">Sign in with GitHub to list your own public repos. Nothing else on your account is touched.</p>
+    <p class="sub">Sign in with GitHub to list public repos you administer, including organization repos.</p>
 
     <!-- Hidden until sign-in: both tabs need the same session, so offering the
          choice first would just be two doors to the same locked room. -->
@@ -299,19 +299,18 @@
         <span>Sign in with GitHub</span>
       </button>
       <p class="hint">
-        This only asks for <code>read:user</code> — enough to see your username and your own
-        public repos. It cannot write anything, read private repos, or act on your behalf
-        anywhere else.
+        This only asks for <code>read:user</code> to identify you and check which public
+        repos you administer. It cannot write to your repos or read private repos.
       </p>
     </div>
 
     <div id="signed-in" style="display:none;">
       <div class="identity">Signed in as <strong id="login-name"></strong></div>
 
-      <label for="repo-filter">Which of your repos?</label>
+      <label for="repo-filter">Which repository do you administer?</label>
       <input id="repo-filter" type="text" placeholder="Filter" autocomplete="off" />
       <div class="count" id="repo-count"></div>
-      <div class="picker" id="repo-list" role="listbox" aria-label="Your repositories"></div>
+      <div class="picker" id="repo-list" role="listbox" aria-label="Repositories you administer"></div>
 
       <label id="category-label">Category</label>
       <div class="picks" id="category-select" role="listbox"
@@ -358,13 +357,10 @@
       <div id="result"></div>
     </div>
 
-    <!-- Managing what you already listed. Same sign-in, same ownership proof:
-         the server filters the catalogue against the signed repo list, so this
-         can only ever show you entries you have already been shown to own. -->
     <div id="manage-panel" style="display:none;">
       <div class="identity">Signed in as <strong id="manage-login"></strong></div>
       <div id="manage-empty" class="hint" style="display:none;">
-        Nothing of yours is in the catalogue yet. Submit something first.
+        No apps from repositories you administer are in the catalogue yet.
       </div>
       <div id="manage-list" class="picker" role="listbox" aria-label="Your listed apps"></div>
 
@@ -543,8 +539,8 @@
       // Distinguish "GitHub said no" from "you genuinely have none" -- these
       // read identically to a user and need completely different fixes.
       el("repo-count").textContent = reposError
-        ? `Couldn't list your repos: ${reposError}`
-        : "No public repos found on your account. BrightMarket only indexes public repos.";
+        ? `Couldn't list repositories: ${reposError}`
+        : "No active public repositories with admin access found.";
       el("submit-btn").disabled = true;
       return;
     }
@@ -651,10 +647,8 @@
   async function loadMyApps() {
     el("manage-list").innerHTML = '<div class="hint">Loading…</div>';
     try {
-      // /manage re-asserts the ownership-guaranteed repo list from the signed
-      // session; the catalogue join happens here against the same published
-      // index the phone itself reads, so "your apps" is defined by the repo
-      // owner field, not by anything the browser asserts on its own.
+      // /manage re-asserts the verified admin repo list from the signed
+      // session; join it against the same published index the phone reads.
       const [res, indexRes] = await Promise.all([
         fetch(`${WORKER_URL}/manage`, {
           method: "POST",
