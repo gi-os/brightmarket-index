@@ -32,10 +32,10 @@ no server: this repo *is* the backend.
   open a PR (or use the portal's *Your apps* tab), and the change goes through
   the same refresh.
 - **`submit.html`** — the submission portal (GitHub OAuth, read-only). Signs
-  you in, lists only repos you own, and can submit, edit, and remove your own
+  you in, lists public repos you administer, and can submit, edit, and remove their
   apps. Edit and remove file an issue with an explicit `**Action:**` field that
-  `scripts/validate_submission.py` applies directly (no manual merge — ownership
-  was already proved by OAuth).
+  `scripts/validate_submission.py` applies directly (no manual merge — admin access
+  was already verified by OAuth).
 
 ## Linking to one app
 
@@ -80,11 +80,10 @@ so a blip can't publish a one-day history over a long one.
 
 ## How an app gets in
 
-Either open a [submission issue](../../issues/new?template=submit-app.yml), or use
-the [portal](https://brightmarket.gzl.dev/submit.html), which signs
-you in with GitHub and only lets you pick repos you actually own.
+Use the [portal](https://brightmarket.gzl.dev/submit.html), which signs you in
+with GitHub and only lets you pick public repos you administer.
 
-Either way `scripts/validate_submission.py` runs and checks the repo is public and
+`scripts/validate_submission.py` runs and checks the repo is public and
 unarchived, has a published release with **exactly one** `.apk`, has a tag ending in
 a number, and isn't already indexed under that applicationId. It reads the
 applicationId out of the APK itself rather than trusting the submission. Pass opens

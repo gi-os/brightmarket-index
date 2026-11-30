@@ -444,6 +444,16 @@
       <div style="flex:1"></div>
       <div style="display:flex; gap:6px;" id="sorts"></div>
     </div>
+    <details>
+      <summary>Track any repo</summary>
+      <form id="track-repo-form" style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <label for="track-repo">GitHub repository</label>
+        <input id="track-repo" type="text" placeholder="https://github.com/owner/repo" autocomplete="off" />
+        <button class="go" type="submit">SHOW QR</button>
+      </form>
+      <p id="track-repo-status" class="status" role="status"></p>
+      <div id="track-repo-qr" hidden style="background:#fff; padding:12px; width:fit-content;"></div>
+    </details>
   </div>
 
   <div class="grid" id="grid"></div>
@@ -572,6 +582,39 @@
     node.innerHTML = q.createSvgTag({ cellSize: cell, margin: 1, scalable: false });
     node.dataset.qr = key;
   }
+
+  function githubRepoUrl(input) {
+    const match = /^(?:(?:https?:\/\/)?github\.com\/)?([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\/([a-z0-9._-]+)\/?$/i.exec(input.trim());
+    if (!match) return null;
+    const [, owner, rawRepo] = match;
+    const repo = rawRepo.replace(/\.git$/i, "");
+    if (!repo || repo === "." || repo === ".." || repo.length > 100) return null;
+    return `https://github.com/${owner}/${repo}`;
+  }
+
+  function clearTrackRepoQr() {
+    $("track-repo-qr").hidden = true;
+    $("track-repo-status").textContent = "";
+  }
+
+  $("track-repo").addEventListener("input", clearTrackRepoQr);
+  $("track-repo-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTrackRepoQr();
+    const url = githubRepoUrl($("track-repo").value);
+    if (!url) {
+      $("track-repo-status").textContent = "Enter a GitHub repository URL or owner/repo.";
+      return;
+    }
+    if (typeof qrcode !== "function") {
+      $("track-repo-status").textContent = "Couldn't load the QR generator. Reload and try again.";
+      return;
+    }
+    const qr = $("track-repo-qr");
+    qrInto(qr, url, 4);
+    qr.hidden = false;
+    $("track-repo-status").textContent = "Scan with BrightMarket to add " + url.replace("https://github.com/", "") + ".";
+  });
 
   function visible() {
     const t = query.trim().toLowerCase();

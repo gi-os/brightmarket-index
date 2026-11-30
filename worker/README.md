@@ -7,7 +7,7 @@ GitHub Pages site cannot hold one. Everything else stays client-side.
 ## Two credentials, never mixed
 
 **The submitter's token** — minted per login, scope `read:user` only. Enough to
-read their username and list the public repos they own; it cannot write anything
+read their username and list the public repos they administer; it cannot write anything
 anywhere. It is used once inside `/exchange` and then discarded: never returned
 to the browser, never logged, never stored.
 
@@ -19,9 +19,9 @@ If it leaked, the blast radius is "someone can open issues on one repo."
 ## Why the session is signed rather than stored
 
 `/exchange` returns an HMAC-SHA256 signed payload holding the login and the
-verified list of owned repos — no KV, no database, 10-minute TTL. `/submit` then
+verified list of repositories they administer — no KV, no database, 10-minute TTL. `/submit` then
 re-checks the requested repo against that **signed** list, so a request forged in
-devtools cannot submit a repo the user doesn't own. Verified: a tampered repo
+devtools cannot submit a repo the user doesn't administer. Verified: a tampered repo
 list, a forged signature, a malformed token and an expired token are all
 rejected.
 
