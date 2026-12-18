@@ -1,0 +1,6 @@
+pkg: dev.loosewire.lightfare
+name: Lightfare
+repo: gavdevs/Lightfare
+category: health
+summary: 'Nutrition diary for the Light Phone III: calories, macros, micros, water
+  and fasting. Local-first, official Light SDK.'
