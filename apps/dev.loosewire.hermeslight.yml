@@ -2,5 +2,7 @@ pkg: dev.loosewire.hermeslight
 name: Hermes Light
 repo: gavdevs/hermes-light
 category: productivity
-summary: Chat with your own Hermes Agent on Light Phone III and pick up where you
-  left off.
+summary: Your own Hermes assistant, built for the Light Phone III. Pick up any chat
+  where you left off, move between your assistants, read replies as they arrive,
+  and approve tool steps with the wheel. Connects to the Hermes gateway on your
+  own server.
