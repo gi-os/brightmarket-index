@@ -1,0 +1,10 @@
+pkg: app.photon
+name: Photon
+repo: joshkarlin/photon
+category: communication
+summary: WhatsApp, Signal and SMS in one chat list. WhatsApp and Signal run as linked
+  devices, with media, voice notes and WhatsApp voice calls.
+icon: docs/icon.png
+adb:
+- adb shell appops set app.photon SYSTEM_ALERT_WINDOW allow
+- adb shell appops set app.photon USE_FULL_SCREEN_INTENT allow
